@@ -1,0 +1,9 @@
+{
+  "name": "ross-blood-webhooks",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "scripts": { "build": "./build.sh", "test": "node --test test/*.test.ts", "bench": "node bench/bench.ts" },
+  "devDependencies": { "@noble/hashes": "^2.0.0" }
+}

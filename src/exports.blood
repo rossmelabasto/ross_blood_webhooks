@@ -1,0 +1,67 @@
+/// What JavaScript calls. A `[u8]` crosses to WebAssembly as a pointer and a length.
+namespace webhook;
+
+fn code(verdict: Verdict) -> u32 {
+    match verdict {
+        .Accepted => 0,
+        .MissingHeaders => 1,
+        .BadTimestamp => 2,
+        .TooOld => 3,
+        .TooNew => 4,
+        .Mismatch => 5,
+        .BadSecret => 6,
+    }
+}
+
+const NOT_TEXT: u32 = 7
+
+/// Writes the signature, without its version, in `out`. Returns 0, or why it could not.
+@export("webhook_sign")
+pub fn webhook_sign(secret: [u8], id: [u8], timestamp: u64, body: [u8], mut out: [u8]) -> u32 {
+    if out.len != SIGNATURE_LEN { return NOT_TEXT }
+    try {
+        let signature = sign(std.text.from_utf8_slice(secret)?, std.text.from_utf8_slice(id)?, timestamp, body)?
+        for i in 0..SIGNATURE_LEN { out[i] = signature.byte(i + 3) }
+        0
+    } catch {
+        std.Malformed { .. } => 6,
+    }
+}
+
+@export("webhook_verify")
+pub fn webhook_verify(
+    secret: [u8],
+    id: [u8],
+    timestamp: [u8],
+    signatures: [u8],
+    body: [u8],
+    now: u64,
+    tolerance: u64,
+) -> u32 {
+    try {
+        code(
+            verify(
+                std.text.from_utf8_slice(secret)?,
+                std.text.from_utf8_slice(id)?,
+                std.text.from_utf8_slice(timestamp)?,
+                std.text.from_utf8_slice(signatures)?,
+                body,
+                now,
+                tolerance,
+            ),
+        )
+    } catch {
+        std.Malformed { .. } => NOT_TEXT,
+    }
+}
+
+/// Only what this function reaches ends in the module, so it calls every export.
+@export("webhook_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let none: [u8; 1] = [0u8]
+        let out: [u8; 44] = [0u8; 44]
+        return webhook_sign(none, none, 0, none, mut out) + webhook_verify(none, none, none, none, none, 0, 0)
+    }
+    0
+}

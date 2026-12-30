@@ -1,0 +1,14 @@
+node v24.18.0
+    200 B  TypeScript, node:crypto       9.6 µs
+    200 B  Blood, WebAssembly            2.0 µs
+    200 B  node:crypto, key prepared     0.9 µs
+    200 B  JavaScript, noble             3.7 µs
+   2000 B  TypeScript, node:crypto      10.3 µs
+   2000 B  Blood, WebAssembly            5.8 µs
+   2000 B  node:crypto, key prepared     1.5 µs
+   2000 B  JavaScript, noble             8.1 µs
+ 100000 B  TypeScript, node:crypto      36.5 µs
+ 100000 B  Blood, WebAssembly          208.4 µs
+ 100000 B  node:crypto, key prepared    27.7 µs
+ 100000 B  JavaScript, noble           273.1 µs
+module: 70982 B, 27164 B with gzip

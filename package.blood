@@ -1,0 +1,9 @@
+Package {
+    name: "ross-blood-webhooks"
+    src: "src"
+    entry: "webhook.root"
+    deps: []
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["webhook_*"] }
+}

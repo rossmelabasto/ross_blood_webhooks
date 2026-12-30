@@ -1,0 +1,76 @@
+/// Standard Webhooks signatures (https://www.standardwebhooks.com), as in ross_hooks.
+///
+/// An experiment: Blood is pre-alpha and its cryptography is unaudited. Do not use it to
+/// protect anything.
+namespace webhook;
+
+@derive(Eq, Show, Copy)
+pub enum Verdict { Accepted, MissingHeaders, BadTimestamp, TooOld, TooNew, Mismatch, BadSecret }
+
+/// 32 bytes in base64.
+pub const SIGNATURE_LEN: u64 = 44
+
+/// `whsec_` is optional, as in the other libraries. An empty key is refused: anybody could sign
+/// with it, and it is what a forgotten setting looks like.
+fn decode_secret(secret: str) -> Vec<u8> fails { std.Malformed } {
+    let encoded = if secret.starts_with("whsec_") { secret[6..secret.len()] } else { secret }
+    let key = std.enc.base64_decode_vec(std.bytes.of_str(encoded), std.enc.Base64.Standard)?
+    if key.is_empty() { fail std.Malformed { at: 0 } }
+    key
+}
+
+fn mac(key: [u8], id: str, timestamp: str, body: [u8]) -> [u8; 32] {
+    let state = std.crypto.HmacSha256.new(key)
+    state.update(std.bytes.of_str(id))
+    state.update(std.bytes.of_str("."))
+    state.update(std.bytes.of_str(timestamp))
+    state.update(std.bytes.of_str("."))
+    state.update(body)
+    state.finish()
+}
+
+/// The value of one signature, with its version: `v1,<base64>`.
+pub fn sign(secret: str, id: str, timestamp: u64, body: [u8]) -> str fails { std.Malformed } {
+    let key = decode_secret(secret)?
+    let digest = mac(key, id, "$timestamp", body)
+    "v1,${std.enc.base64_str(digest, std.enc.Base64.Standard)}"
+}
+
+fn matches(candidate: str, expected: [u8; 32]) -> bool {
+    if !candidate.starts_with("v1,") { return false }
+    let encoded = candidate[3..candidate.len()]
+    let received = std.enc.base64_decode_vec(std.bytes.of_str(encoded), std.enc.Base64.Standard) catch {
+        std.Malformed { .. } => return false,
+    }
+    std.crypto.ct_eq(received, expected)
+}
+
+pub fn verify(
+    secret: str,
+    id: str,
+    timestamp: str,
+    signatures: str,
+    body: [u8],
+    now: u64,
+    tolerance: u64,
+) -> Verdict {
+    if id.is_empty() || timestamp.is_empty() || signatures.is_empty() { return .MissingHeaders }
+    for i in 0..timestamp.len() {
+        let c = timestamp.byte(i)
+        if c < '0' || c > '9' { return .BadTimestamp }
+    }
+    let sent = std.num.parse_u64(timestamp) catch {
+        std.Malformed { .. } => return .BadTimestamp,
+        std.Overflow { .. } => return .BadTimestamp,
+    }
+    // Compared this way round because an unsigned subtraction below zero traps.
+    if now > sent && now - sent > tolerance { return .TooOld }
+    if sent > now && sent - now > tolerance { return .TooNew }
+
+    let key = decode_secret(secret) catch { std.Malformed { .. } => return .BadSecret }
+    let expected = mac(key, id, timestamp, body)
+    for candidate in signatures.split(" ") {
+        if matches(candidate, expected) { return .Accepted }
+    }
+    .Mismatch
+}
